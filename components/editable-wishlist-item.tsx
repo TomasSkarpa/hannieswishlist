@@ -154,8 +154,10 @@ export function EditableWishlistItem({
           </div>
         ) : item.image ? (
           <Image
-            src={item.image}
+            // Pages served over https may not load pictures over http.
+            src={item.image.replace(/^http:/, "https:")}
             alt={item.title}
+            referrerPolicy="no-referrer"
             fill
             className="object-cover"
             sizes="80px"
