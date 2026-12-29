@@ -85,6 +85,10 @@ export function applyChange(state: WishlistState, change: WishlistChange): Wishl
     case "updateItem":
       return {
         ...state,
+        // Someone else may have deleted the category in the meantime.
+        categories: change.updates.category
+          ? sortCategories([...state.categories, change.updates.category])
+          : state.categories,
         items: state.items.map((item) => {
           if (item.id !== change.id) return item
           const updated: Record<string, unknown> = { ...item }

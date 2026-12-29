@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { createWishlistClient } from "@/lib/wishlist-client"
 
-const REFRESH_EVERY_MS = 60_000
+const REFRESH_EVERY_MS = 15_000
 // A tab nobody has touched for a while stops asking; it refreshes when used again.
 const IDLE_AFTER_MS = 10 * 60_000
 

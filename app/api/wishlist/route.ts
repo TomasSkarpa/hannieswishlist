@@ -22,8 +22,14 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   if (!isSignedIn(request)) return reply({ error: "Please sign in" }, 401)
 
-  const body = await request.json().catch(() => null)
-  const changes: unknown = body?.changes
+  // Postgres cannot store the null character.
+  const text = (await request.text()).replaceAll("\\u0000", "")
+  let changes: unknown
+  try {
+    changes = JSON.parse(text)?.changes
+  } catch {
+    changes = null
+  }
   if (!Array.isArray(changes) || changes.length === 0 || !changes.every(isWishlistChange)) {
     return reply({ error: "Invalid changes" }, 400)
   }

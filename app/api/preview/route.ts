@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getLinkPreview } from 'link-preview-js';
+import { fetchPublic, resolvePublicHost } from '@/lib/public-url';
 import { isSignedIn } from '@/lib/session';
 
 // Fallback function to extract basic metadata from HTML
 async function extractBasicMetadata(url: string): Promise<{ title?: string; description?: string; siteName?: string; image?: string; images?: string[] }> {
   try {
-    const response = await fetch(url, {
+    const response = await fetchPublic(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'en-US,en;q=0.5',
       },
-      redirect: 'follow',
       signal: AbortSignal.timeout(8000), // 8 second timeout
     });
 
@@ -136,6 +136,7 @@ export async function POST(request: NextRequest) {
     try {
       preview = await getLinkPreview(url, {
         imagesPropertyType: 'og',
+        resolveDNSHost: resolvePublicHost,
         headers: {
           'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
         },

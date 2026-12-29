@@ -5,11 +5,19 @@ export const SESSION_COOKIE = "wishlist-auth"
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
 function sign(payload: string): string | null {
-  const { AUTH_USERNAME, AUTH_PASSWORD } = process.env
-  if (!AUTH_USERNAME || !AUTH_PASSWORD) return null
-  return createHmac("sha256", `${AUTH_USERNAME}\n${AUTH_PASSWORD}`)
+  const { AUTH_USERNAME, AUTH_PASSWORD, SESSION_SECRET } = process.env
+  if (!AUTH_USERNAME || !AUTH_PASSWORD || !SESSION_SECRET) return null
+  // The password is part of the key, so changing it signs everyone out.
+  return createHmac("sha256", `${SESSION_SECRET}\n${AUTH_USERNAME}\n${AUTH_PASSWORD}`)
     .update(`wishlist-session:${payload}`)
     .digest("base64url")
+}
+
+export function isCorrectLogin(username: unknown, password: unknown): boolean {
+  const { AUTH_USERNAME, AUTH_PASSWORD } = process.env
+  if (!AUTH_USERNAME || !AUTH_PASSWORD) return false
+  const userMatches = sameText(String(username), AUTH_USERNAME)
+  return sameText(String(password), AUTH_PASSWORD) && userMatches
 }
 
 function sameText(a: string, b: string): boolean {

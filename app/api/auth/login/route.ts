@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createSession, SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from '@/lib/session';
+import { clearLoginFailures, isLoginBlocked, recordLoginFailure } from '@/lib/login-limit';
+import { createSession, isCorrectLogin, SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from '@/lib/session';
 
 export async function POST(request: NextRequest) {
+  // The proxy in front of the app appends the real address as the last one.
+  const client = request.headers.get('x-forwarded-for')?.split(',').pop()?.trim() || 'unknown';
+  if (isLoginBlocked(client)) {
+    return NextResponse.json(
+      { error: 'Too many attempts, please try again in 15 minutes' },
+      { status: 429 }
+    );
+  }
+
   try {
     const { username, password } = await request.json();
 
@@ -13,14 +23,14 @@ export async function POST(request: NextRequest) {
     }
 
     // Get credentials from server-side environment variables (not NEXT_PUBLIC_)
-    const { AUTH_USERNAME, AUTH_PASSWORD } = process.env;
     const token = createSession();
     if (!token) {
-      console.error('AUTH_USERNAME and AUTH_PASSWORD must be set');
+      console.error('AUTH_USERNAME, AUTH_PASSWORD and SESSION_SECRET must be set');
       return NextResponse.json({ error: 'Sign-in is not configured' }, { status: 500 });
     }
 
-    if (username === AUTH_USERNAME && password === AUTH_PASSWORD) {
+    if (isCorrectLogin(username, password)) {
+      clearLoginFailures(client);
       const response = NextResponse.json({ success: true });
       
       // Set HTTP-only cookie (secure, not accessible via JavaScript)
@@ -34,6 +44,7 @@ export async function POST(request: NextRequest) {
       return response;
     }
 
+    recordLoginFailure(client);
     return NextResponse.json(
       { error: 'Invalid username or password' },
       { status: 401 }
