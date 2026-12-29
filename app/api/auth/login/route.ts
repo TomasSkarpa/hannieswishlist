@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createSession, SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from '@/lib/session';
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,21 +13,22 @@ export async function POST(request: NextRequest) {
     }
 
     // Get credentials from server-side environment variables (not NEXT_PUBLIC_)
-    const AUTH_USERNAME = process.env.AUTH_USERNAME || 'hannie';
-    const AUTH_PASSWORD = process.env.AUTH_PASSWORD || 'wishlist2026';
+    const { AUTH_USERNAME, AUTH_PASSWORD } = process.env;
+    const token = createSession();
+    if (!token) {
+      console.error('AUTH_USERNAME and AUTH_PASSWORD must be set');
+      return NextResponse.json({ error: 'Sign-in is not configured' }, { status: 500 });
+    }
 
     if (username === AUTH_USERNAME && password === AUTH_PASSWORD) {
-      // Create a simple session token (in production, use proper JWT or session management)
-      const token = Buffer.from(`${username}:${Date.now()}`).toString('base64');
-      
       const response = NextResponse.json({ success: true });
       
       // Set HTTP-only cookie (secure, not accessible via JavaScript)
-      response.cookies.set('wishlist-auth', token, {
+      response.cookies.set(SESSION_COOKIE, token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',
-        maxAge: 60 * 60 * 24 * 30, // 30 days
+        maxAge: SESSION_MAX_AGE_SECONDS,
       });
 
       return response;

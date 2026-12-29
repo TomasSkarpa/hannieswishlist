@@ -5,18 +5,9 @@ import Image from "next/image"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import type { WishlistItem } from "@/lib/wishlist-state"
 
-export interface WishlistItem {
-  id: string
-  url: string
-  title: string
-  description?: string
-  image?: string
-  siteName?: string
-  category?: string
-  received: boolean
-  createdAt: number
-}
+export type { WishlistItem }
 
 interface WishlistItemCardProps {
   item: WishlistItem

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getLinkPreview } from 'link-preview-js';
+import { isSignedIn } from '@/lib/session';
 
 // Fallback function to extract basic metadata from HTML
 async function extractBasicMetadata(url: string): Promise<{ title?: string; description?: string; siteName?: string; image?: string; images?: string[] }> {
@@ -114,6 +115,10 @@ async function extractBasicMetadata(url: string): Promise<{ title?: string; desc
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSignedIn(request)) {
+    return NextResponse.json({ error: 'Please sign in' }, { status: 401 });
+  }
+
   try {
     const { url } = await request.json();
 

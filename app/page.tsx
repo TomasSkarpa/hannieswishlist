@@ -1,171 +1,37 @@
 "use client"
 
-import { useState, useEffect, useRef, useMemo } from "react"
+import { useState, useEffect } from "react"
 import { Gift, Sparkles, LogOut } from "lucide-react"
 import Image from "next/image"
 import { UrlInput } from "@/components/url-input"
 import { WishlistItemList } from "@/components/wishlist-item-list"
-import { type WishlistItem } from "@/components/wishlist-item-card"
 import { LoginForm } from "@/components/login-form"
 import { useAuth } from "@/components/auth-provider"
 import { Button } from "@/components/ui/button"
 import { CategorySelector } from "@/components/category-selector"
-import { syncItemsToKV, syncCategoriesToKV, mergeItems, mergeCategories } from "@/lib/sync"
+import { useWishlist } from "@/lib/use-wishlist"
+import { UNCATEGORIZED, type WishlistItem } from "@/lib/wishlist-state"
 import confetti from "canvas-confetti"
 import { cn } from "@/lib/utils"
 
 export default function Home() {
-  const { isAuthenticated, logout } = useAuth()
-  const [items, setItems] = useState<WishlistItem[]>([])
-  const [categories, setCategories] = useState<string[]>(["Uncategorized"])
-  const [categoryIcons, setCategoryIcons] = useState<Record<string, string>>({})
+  const { isAuthenticated } = useAuth()
+  return isAuthenticated ? <Wishlist /> : <LoginForm />
+}
+
+function Wishlist() {
+  const { logout } = useAuth()
+  const { state, problem, signedOut, imported, change, sync } = useWishlist()
   const [isLoading, setIsLoading] = useState(false)
-  const [isSyncing, setIsSyncing] = useState(false)
   const [filterCategory, setFilterCategory] = useState<string | null>(null)
-  const itemsSyncTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const categoriesSyncTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
-  // Load items and categories from localStorage and sync with Redis on mount
+  const items = state?.items ?? []
+  const categories = state?.categories ?? [UNCATEGORIZED]
+  const categoryIcons = state?.categoryIcons ?? {}
+
   useEffect(() => {
-    if (!isAuthenticated) return
-    
-    const loadData = async () => {
-      // Load from localStorage first (fast)
-      const savedItems = localStorage.getItem("wishlist-items")
-      const savedCategories = localStorage.getItem("wishlist-categories")
-      const savedCategoryIcons = localStorage.getItem("wishlist-category-icons")
-      
-      let localItems: WishlistItem[] = []
-      let localCategories: string[] = ["Uncategorized"]
-      let localCategoryIcons: Record<string, string> = {}
-      
-      if (savedItems) {
-        try {
-          localItems = JSON.parse(savedItems)
-        } catch (error) {
-          console.error("Error loading wishlist items from localStorage:", error)
-        }
-      }
-      
-      if (savedCategories) {
-        try {
-          localCategories = JSON.parse(savedCategories)
-        } catch (error) {
-          console.error("Error loading categories from localStorage:", error)
-        }
-      }
-
-      if (savedCategoryIcons) {
-        try {
-          localCategoryIcons = JSON.parse(savedCategoryIcons)
-        } catch (error) {
-          console.error("Error loading category icons from localStorage:", error)
-        }
-      }
-
-      // Set local data immediately
-      setItems(localItems)
-      setCategories(localCategories)
-      setCategoryIcons(localCategoryIcons)
-
-      // Sync with Redis in the background
-      setIsSyncing(true)
-      try {
-        // Load from Redis
-        const [kvItemsResponse, kvCategoriesResponse] = await Promise.all([
-          fetch('/api/wishlist/items').catch(() => null),
-          fetch('/api/wishlist/categories').catch(() => null),
-        ])
-
-        const kvItems = kvItemsResponse?.ok 
-          ? (await kvItemsResponse.json()).items || []
-          : []
-        const kvCategories = kvCategoriesResponse?.ok
-          ? (await kvCategoriesResponse.json()).categories || ["Uncategorized"]
-          : ["Uncategorized"]
-
-        // Merge: combine local and Redis items (local takes precedence for conflicts)
-        const mergedItems = mergeItems(localItems, kvItems)
-        const mergedCategories = mergeCategories(localCategories, kvCategories)
-
-        // Update state with merged data
-        setItems(mergedItems)
-        setCategories(mergedCategories)
-
-        // Save merged data back to localStorage
-        localStorage.setItem("wishlist-items", JSON.stringify(mergedItems))
-        localStorage.setItem("wishlist-categories", JSON.stringify(mergedCategories))
-        localStorage.setItem("wishlist-category-icons", JSON.stringify(localCategoryIcons))
-
-        // Sync merged data to Redis
-        if (mergedItems.length > 0) {
-          await syncItemsToKV(mergedItems)
-        }
-        if (mergedCategories.length > 0) {
-          await syncCategoriesToKV(mergedCategories)
-        }
-      } catch (error) {
-        console.error("Error syncing with Redis:", error)
-      } finally {
-        setIsSyncing(false)
-      }
-    }
-
-    loadData()
-  }, [isAuthenticated])
-
-  // Debounced sync to Redis whenever items change
-  useEffect(() => {
-    if (!isAuthenticated) return
-    
-    // Save to localStorage immediately
-    localStorage.setItem("wishlist-items", JSON.stringify(items))
-
-    // Clear existing timeout
-    if (itemsSyncTimeoutRef.current) {
-      clearTimeout(itemsSyncTimeoutRef.current)
-    }
-
-    // Debounce Redis sync (wait 1 second after last change)
-    itemsSyncTimeoutRef.current = setTimeout(() => {
-      syncItemsToKV(items).catch(console.error)
-    }, 1000)
-
-    return () => {
-      if (itemsSyncTimeoutRef.current) {
-        clearTimeout(itemsSyncTimeoutRef.current)
-      }
-    }
-  }, [items])
-
-  // Debounced sync to Redis whenever categories change
-  useEffect(() => {
-    if (!isAuthenticated) return
-    
-    // Save to localStorage immediately
-    localStorage.setItem("wishlist-categories", JSON.stringify(categories))
-    localStorage.setItem("wishlist-category-icons", JSON.stringify(categoryIcons))
-
-    // Clear existing timeout
-    if (categoriesSyncTimeoutRef.current) {
-      clearTimeout(categoriesSyncTimeoutRef.current)
-    }
-
-    // Debounce Redis sync (wait 1 second after last change)
-    categoriesSyncTimeoutRef.current = setTimeout(() => {
-      syncCategoriesToKV(categories).catch(console.error)
-    }, 1000)
-
-    return () => {
-      if (categoriesSyncTimeoutRef.current) {
-        clearTimeout(categoriesSyncTimeoutRef.current)
-      }
-    }
-  }, [categories, categoryIcons, isAuthenticated])
-
-  if (!isAuthenticated) {
-    return <LoginForm />
-  }
+    if (signedOut) void logout()
+  }, [signedOut, logout])
 
   const getDomainFromUrl = (urlString: string): string => {
     try {
@@ -200,7 +66,7 @@ export default function Home() {
       const title = preview.title?.trim() || preview.siteName?.trim() || fallbackTitle
 
       const newItem: WishlistItem = {
-        id: Date.now().toString(),
+        id: crypto.randomUUID(),
         url,
         title,
         description: preview.description,
@@ -211,7 +77,7 @@ export default function Home() {
         createdAt: Date.now(),
       }
 
-      setItems((prev) => [newItem, ...prev])
+      void change({ type: "addItem", item: newItem })
       
       // Fire confetti celebration!
       confetti({
@@ -225,7 +91,7 @@ export default function Home() {
       // Even on error, add the item with URL-based title
       const fallbackTitle = getDomainFromUrl(url)
       const newItem: WishlistItem = {
-        id: Date.now().toString(),
+        id: crypto.randomUUID(),
         url,
         title: fallbackTitle,
         description: undefined,
@@ -235,7 +101,7 @@ export default function Home() {
         received: false,
         createdAt: Date.now(),
       }
-      setItems((prev) => [newItem, ...prev])
+      void change({ type: "addItem", item: newItem })
       
       // Still celebrate!
       confetti({
@@ -251,118 +117,61 @@ export default function Home() {
 
   const handleCreateCategory = (category: string) => {
     if (!categories.includes(category)) {
-      setCategories((prev) => [...prev, category].sort())
+      void change({ type: "addCategory", name: category })
     }
   }
 
   const handleRenameCategory = (oldName: string, newName: string) => {
-    // Don't allow renaming "Uncategorized"
-    if (oldName === "Uncategorized" || newName === "Uncategorized") {
-      return
-    }
-
-    // Update category name in categories list
-    setCategories((prev) => {
-      const updated = prev.map((cat) => (cat === oldName ? newName : cat))
-      return updated.sort()
-    })
-
-    // Update icon mapping if category was renamed
-    setCategoryIcons((prev) => {
-      const newIcons = { ...prev }
-      if (prev[oldName]) {
-        newIcons[newName] = prev[oldName]
-        delete newIcons[oldName]
-      }
-      return newIcons
-    })
-
-    // Update all items with the old category name to use the new name
-    setItems((prev) =>
-      prev.map((item) =>
-        item.category === oldName ? { ...item, category: newName } : item
-      )
-    )
+    void change({ type: "renameCategory", from: oldName, to: newName })
+    if (filterCategory === oldName) setFilterCategory(newName)
   }
 
   const handleCategoryIconChange = (categoryName: string, icon: string) => {
-    setCategoryIcons((prev) => ({
-      ...prev,
-      [categoryName]: icon,
-    }))
+    void change({ type: "setCategoryIcon", name: categoryName, icon })
   }
 
   const handleDeleteCategory = (categoryName: string) => {
-    // Don't allow deleting "Uncategorized"
-    if (categoryName === "Uncategorized") {
-      return
-    }
+    if (categoryName === UNCATEGORIZED) return
 
-    // Count items in this category
-    const itemsInCategory = items.filter(
-      (item) => (item.category || "Uncategorized") === categoryName
-    )
-
-    // Confirm deletion
-    const message = itemsInCategory.length > 0
-      ? `Delete category "${categoryName}"? This will move ${itemsInCategory.length} item(s) to "Uncategorized".`
+    const count = items.filter((item) => item.category === categoryName).length
+    const message = count > 0
+      ? `Delete category "${categoryName}"? This will move ${count} item(s) to "Uncategorized".`
       : `Delete category "${categoryName}"?`
+    if (!confirm(message)) return
 
-    if (!confirm(message)) {
-      return
-    }
-
-    // Move all items with this category to "Uncategorized" (set category to undefined)
-    setItems((prev) =>
-      prev.map((item) =>
-        item.category === categoryName ? { ...item, category: undefined } : item
-      )
-    )
-
-    // Remove category from categories list
-    setCategories((prev) => prev.filter((cat) => cat !== categoryName))
-
-    // Remove category icon
-    setCategoryIcons((prev) => {
-      const newIcons = { ...prev }
-      delete newIcons[categoryName]
-      return newIcons
-    })
-
-    // Clear filter if the deleted category was being filtered
-    if (filterCategory === categoryName) {
-      setFilterCategory(null)
-    }
+    void change({ type: "deleteCategory", name: categoryName })
+    if (filterCategory === categoryName) setFilterCategory(null)
   }
 
   const handleChangeCategory = (id: string, category: string) => {
-    setItems((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? { ...item, category: category === "Uncategorized" ? undefined : category }
-          : item
-      )
-    )
+    void change({
+      type: "updateItem",
+      id,
+      updates: { category: category === UNCATEGORIZED ? null : category },
+    })
   }
 
   const handleToggleReceived = (id: string) => {
-    setItems((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, received: !item.received } : item
-      )
-    )
+    const item = items.find((candidate) => candidate.id === id)
+    if (item) void change({ type: "updateItem", id, updates: { received: !item.received } })
   }
 
   const handleDelete = (id: string) => {
     if (confirm("Are you sure you want to remove this item?")) {
-      setItems((prev) => prev.filter((item) => item.id !== id))
+      void change({ type: "deleteItem", id })
     }
   }
 
   const handleUpdateItem = (id: string, updates: Partial<WishlistItem>) => {
-    setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
-    )
+    void change({
+      type: "updateItem",
+      id,
+      updates: {
+        title: updates.title,
+        description: updates.description ?? null,
+        image: updates.image ?? null,
+      },
+    })
   }
 
   // Filter items based on selected category
@@ -421,6 +230,34 @@ export default function Home() {
           )}
         </div>
 
+        {problem && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900"
+          >
+            <p>
+              {problem === "save"
+                ? "Your changes are only on this device so far. They will be sent as soon as the connection works."
+                : state
+                  ? "The latest wishlist could not be loaded. This is the last version this device saw."
+                  : "The wishlist could not be loaded. Nothing is lost, please try again."}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => void sync()}>
+              Try again
+            </Button>
+          </div>
+        )}
+
+        {imported && window.location.hostname === "hannie.space" && (
+          <p className="rounded-lg border bg-card p-4 text-center text-sm">
+            The wishlist has moved to{" "}
+            <a href="https://hannie.garden" className="font-semibold underline">
+              hannie.garden
+            </a>
+            . Everything from this device is already there.
+          </p>
+        )}
+
         {/* URL Input */}
         <div className="w-full">
           <UrlInput
@@ -456,7 +293,11 @@ export default function Home() {
         )}
 
         {/* Wishlist Items */}
-        {filteredItems.length === 0 ? (
+        {!state ? (
+          problem ? null : (
+            <p className="p-12 text-center text-muted-foreground">Loading the wishlist...</p>
+          )
+        ) : filteredItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed border-muted p-12 text-center">
             <div className="relative h-24 w-24">
               <Image

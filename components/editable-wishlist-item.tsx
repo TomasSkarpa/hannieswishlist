@@ -62,6 +62,15 @@ export function EditableWishlistItem({
     }
   }, [isEditing])
 
+  // Start from the current item: another device may have changed it since.
+  const handleStartEdit = () => {
+    setEditedTitle(item.title)
+    setEditedDescription(item.description || "")
+    setEditedImage(item.image || "")
+    setImageError(false)
+    setIsEditing(true)
+  }
+
   const handleSave = () => {
     onUpdate(item.id, {
       title: editedTitle.trim() || item.url,
@@ -229,7 +238,7 @@ export function EditableWishlistItem({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  onClick={() => setIsEditing(true)}
+                  onClick={handleStartEdit}
                   className="opacity-0 transition-opacity group-hover:opacity-100"
                   aria-label="Edit item"
                 >

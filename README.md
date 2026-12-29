@@ -25,7 +25,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser and watch th
 - **Next.js** - The framework that makes it all bloom
 - **TypeScript** - For type-safe code
 - **Tailwind CSS** - For beautiful, pink styling
-- **Vercel KV** - For cloud storage and sync
+- **Vercel Blob** - One shared wishlist for every device (private store)
 - **Lucide Icons** - Cute, soft icons throughout
 
 ---
